@@ -18,9 +18,12 @@ function setTab(k, fromHist) {
   }
   tabCur = k; scrPlay(false); applyTab(); scrollTo(0, 0);
 }
+/* облачность и ветер (130 точек) — самый тяжёлый запрос: загружаем, только когда открыли «Карту» */
+function mapNeeded() { if (tabCur === 'map' && !grid) guarded('gr', () => loadGrid().catch(e => showErr(t(e && e.rate ? 'rateErr' : 'netErr')))); }
 function applyTab() {
   document.body.dataset.tab = tabCur; document.body.dataset.map = mapMode;
   document.querySelectorAll('[data-tab]').forEach(b => { if (b === document.body) return; b.dataset.tab === tabCur ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'); });
+  mapNeeded();
   if (tabCur === 'map') requestAnimationFrame(() => {
     draw(); drawRadar(); renderMapSel();
     if (mapMode === 'map' && WM.map) { WM.map.invalidateSize(); wmKick(); }

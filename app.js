@@ -1868,7 +1868,7 @@ function tick() {
     if (now - stamp.current >= REFRESH.current && lastW) { stamp.current = now - REFRESH.current + 5000; guarded('cur', loadCurrent); }
     if (now - stamp.point >= REFRESH.point && lastW) { stamp.point = now - REFRESH.point + 30000; guarded('pt', loadPoint); }
     if (now - stamp.cities >= REFRESH.cities && stamp.cities) { stamp.cities = now - REFRESH.cities + 30000; guarded('ct', loadCities); }
-    if (now - stamp.grid >= REFRESH.grid && stamp.grid) { stamp.grid = now - REFRESH.grid + 30000; guarded('gr', loadGrid); }
+    if (now - stamp.grid >= REFRESH.grid && stamp.grid && document.body.dataset.tab === 'map') { stamp.grid = now - REFRESH.grid + 30000; guarded('gr', loadGrid); }
     if (now - stamp.radar >= REFRESH.radar && stamp.radar) guarded('rad', loadRadar);
     if (now - stamp.now >= REFRESH.now && stamp.now && lastW) { stamp.now = now; guarded('nc', loadNowcast); }
     if (now - stamp.official >= REFRESH.official && stamp.official) guarded('ma', loadOfficial);
@@ -1885,7 +1885,7 @@ function tick() {
 }
 function start() {
   $('err').style.display = 'none'; offline = false;
-  loadPoint(); loadCities().catch(e => showErr(t(e && e.rate ? 'rateErr' : 'netErr'))); loadGrid().catch(e => showErr(t(e && e.rate ? 'rateErr' : 'netErr')));
+  loadPoint(); loadCities().catch(e => showErr(t(e && e.rate ? 'rateErr' : 'netErr'))); if (typeof mapNeeded === 'function') mapNeeded();
   guarded('rad', loadRadar); guarded('ma', loadOfficial); guarded('sea', loadSea); guarded('road', loadRoad);
 }
 $('retry').onclick = start;
