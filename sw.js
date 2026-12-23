@@ -1,6 +1,8 @@
 // Сервис-воркер: офлайн-кэш, уведомления Android, фоновая проверка погоды (для установленного приложения).
-const VER = 'wx-v49';
-const SHELL = ['./', 'index.html', 'i18n.js?v=49', 'app.js?v=49', 'borders.js?v=49', 'viz.js?v=49', 'drive.js?v=49', 'plan.js?v=49', 'info.js?v=49', 'extra.js?v=49', 'nav.js?v=49', 'leaflet.js?v=49', 'leaflet.css?v=49', 'glass.css?v=49', 'manifest.webmanifest', 'logo.svg', 'icon-192.png', 'icon-512.png'];
+importScripts('smart.js?v=50');
+const VER = 'wx-v50';
+const IMG = 'wximg-1';   /* фотографии городов: отдельный кэш, не очищается при обновлениях */
+const SHELL = ['./', 'index.html', 'i18n.js?v=50', 'app.js?v=50', 'borders.js?v=50', 'viz.js?v=50', 'drive.js?v=50', 'plan.js?v=50', 'info.js?v=50', 'extra.js?v=50', 'smart.js?v=50', 'ui2.js?v=50', 'v2.css?v=50', 'fonts/manrope-cyrillic.woff2', 'fonts/manrope-latin.woff2', 'fonts/manrope-latin-ext.woff2', 'img/winter.webp', 'img/summer.webp', 'leaflet.js?v=50', 'leaflet.css?v=50', 'glass.css?v=50', 'manifest.webmanifest', 'logo.svg', 'icon-192.png', 'icon-512.png'];
 const TYPES = {
   storm:['⛈️','Гроза'], rain:['🌧️','Сильный дождь'], snow:['❄️','Сильный снег'], ice:['🧊','Ледяной дождь, гололёд'],
   wind:['💨','Сильный ветер'], heat:['🥵','Сильная жара'], frost:['🥶','Сильный мороз'], freeze:['🌱','Заморозок']
@@ -20,8 +22,12 @@ self.addEventListener('fetch', e => {
   const r = e.request;
   if (r.method !== 'GET') return;
   const u = new URL(r.url);
-  const ours = u.origin === location.origin && !u.pathname.endsWith('__state') && !u.pathname.endsWith('__seen');
+  const ours = u.origin === location.origin && !u.pathname.endsWith('__state') && !u.pathname.endsWith('__seen') && !u.pathname.endsWith('__smseen');
   if (!ours && u.hostname !== 'api.open-meteo.com' && u.hostname !== 'air-quality-api.open-meteo.com') return;
+  if (ours && /\/(img|fonts)\//.test(u.pathname)) {
+    e.respondWith(caches.match(r).then(x => x || fetch(r).then(res => { if (res.ok) { const cp = res.clone(); caches.open(IMG).then(c => c.put(r, cp)); } return res; })));
+    return;
+  }
   /* свои файлы всегда сверяем с сервером (без устаревшего HTTP-кэша), чтобы версии не смешивались */
   const net = ours ? (r.mode === 'navigate' ? fetch(r.url, {cache:'no-cache', credentials:'same-origin'}) : fetch(r, {cache:'no-cache'})) : fetch(r);
   e.respondWith(net.then(res => {
@@ -90,4 +96,19 @@ async function bgCheck() {
     await c.put(new URL('__seen', self.registration.scope).href, new Response(JSON.stringify(seen), {headers:{'Content-Type':'application/json'}}));
   }
 }
-self.addEventListener('periodicsync', e => { if (e.tag === 'wx-check') e.waitUntil(bgCheck().catch(() => {})); });
+/* умные предупреждения в фоне: гололёд, сияние, мойка, шины — для места, которое открывали последним */
+async function bgSmart() {
+  const wins = await self.clients.matchAll({type:'window'});
+  if (wins.some(w => w.visibilityState === 'visible')) return;
+  const st = await readJSON('__state'), S = st && st.smart; if (!S || !Number.isFinite(S.lat)) return;
+  const d = SMART.pack(await (await fetch(SMART.url(S.lat, S.lon))).json()), now = Date.now();
+  let kp = null; try { kp = SMART.packKp(await (await fetch(SMART.KP_URL)).json()); } catch (e) {}
+  const cards = SMART.build(d, kp, {now, dep:S.dep, lat:S.lat, lon:S.lon, lang:st.lang}), seen = (await readJSON('__smseen')) || {};
+  const due = SMART.due(cards, S.off, seen, now, d.off);
+  for (const k of due) {
+    seen[k] = now;
+    await self.registration.showNotification(`${cards[k].emo} ${cards[k].pt}`, {body:`${S.name}. ${cards[k].px}`, tag:'smart-' + k, icon:'icon-192.png', vibrate:[200]});
+  }
+  if (due.length) { const c = await caches.open('wx-data'); await c.put(new URL('__smseen', self.registration.scope).href, new Response(JSON.stringify(seen), {headers:{'Content-Type':'application/json'}})); }
+}
+self.addEventListener('periodicsync', e => { if (e.tag === 'wx-check') e.waitUntil(Promise.all([bgCheck().catch(() => {}), bgSmart().catch(() => {})])); });

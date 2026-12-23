@@ -88,7 +88,7 @@ function rainSoon() {
   if (Math.abs(seen - r.at) < 3*36e5 && seen) return;
   store.set('wx_rain_seen', r.at);
   const X = XT().rain, body = xfill(X.notifBody, {m:r.mins, t:hhmm(r.at), p:placeName(sel)});
-  toast('☔', X.notifTitle, body, 'info');
+  if (typeof tabCur === 'undefined' || tabCur !== 'now') toast('☔', X.notifTitle, body, 'info');   /* на «Сейчас» это уже видно под температурой */
   if (document.hidden && typeof systemNotify === 'function') systemNotify('☔ ' + X.notifTitle, body, 'rain-soon');
 }
 
@@ -96,9 +96,9 @@ function renderPills() {
   const el = $('xpills'); if (!el || !lastW) return;
   const out = [];
   try { const r = rainInfo(); if (r) out.push(`<span class="xp rain${r.soon ? ' soon' : ''}">${esc(r.txt)}</span>`); } catch (e) {}
-  try { const f = frostInfo(); if (f && f.soon) { out.push(`<span class="xp cold frost">❄️ ${esc(frostHead(f))}</span>`); frostToast(f); } } catch (e) {}
+  try { const f = frostInfo(); if (f && f.soon) { out.push(`<span class="xp cold frost">❄️ ${esc(frostHead(f))}</span>`); } } catch (e) {}
   try { const n = normInfo(); if (n) out.push(`<span class="xp ${n.cls}">${esc(n.txt)}</span>`); } catch (e) {}
-  el.innerHTML = out.join('');
+  el.innerHTML = out.slice(0, 2).join('');
 }
 
 /* ---------- 🛞 когда менять шины (правила Латвии: зимняя обязательна 1.12–1.03, шипы разрешены 1.10–30.04) ---------- */
@@ -161,15 +161,6 @@ function frostBlock() {
       + `<div><b>${esc(frostHead(f))}</b><small>${esc(f.soon ? X.soon + (f.wet ? ' ' + X.wet : '') : X.prep)}</small></div></div>`;
   } catch (e) { return ''; }
 }
-/* всплывающее напоминание: за 1–2 дня и не чаще раза в 4 дня, чтобы зимой не надоедать */
-function frostToast(f) {
-  if (!f || !f.soon) return;
-  const seen = store.get('wx_frost_seen', 0);
-  if (seen && Date.now() - seen < 4*864e5) return;
-  store.set('wx_frost_seen', Date.now());
-  toast('❄️', t('fa').toastTitle, frostHead(f), 'info');
-}
-
 /* ---------- 🕷️ активность клещей: по дневной температуре и влажности ---------- */
 function ticksHtml() {
   const X = XT().ticks, h = lastW.hourly, i0 = xNowIdx(), m = ymd(h.time[i0])[1];
