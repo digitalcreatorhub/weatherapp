@@ -355,7 +355,7 @@ function wxIcon(code, isDay, size) {
 let vzTempShown = null;
 function vzCountUp(el, to) {
   if (!el) return;
-  const from = vzTempShown, still = SKY.still;
+  const from = vzTempShown, still = reducedMotion();
   vzTempShown = to;
   if (from === null || still || Math.round(from) === Math.round(to)) { el.textContent = fmt(to); return; }
   const t0 = performance.now(), dur = 900;

@@ -213,8 +213,9 @@ async function loadPoint() {
     if (typeof renderPlan === 'function') renderPlan();
     if (typeof renderUtil === 'function') renderUtil();
     guarded('mod', loadModels); guarded('air', loadAir); guarded('nc', loadNowcast);
+    if (typeof loadLong === 'function') guarded('long', loadLong);
   } catch (e) {
-    if (!lastW) { $('hero').innerHTML = `<div class="state">${t('noData')}</div>`; showErr(t(e && e.rate ? 'rateErr' : 'netErr')); }
+    if (!lastW && key === selKey()) { $('hero').innerHTML = `<div class="state">${t('noData')}</div>`; showErr(t(e && e.rate ? 'rateErr' : 'netErr')); }
     offline = true;
   }
 }
@@ -230,32 +231,20 @@ async function loadCurrent() {
 let heroKey = '';
 function renderHero() {
   if (!lastW) return;
-  const w = lastW, c = w.current, d = w.daily, [txt] = wmo(c.weather_code);
+  const c = lastW.current;
   const fav = favs.some(f => samePlace(f, sel));
   const star = sel.id || sel.geo ? '' : `<button class="star" data-act="star" aria-pressed="${fav}" aria-label="${esc(fav ? t('favRemove') : t('favAdd'))}">${fav ? '★' : '☆'}</button>`;
   const fresh = heroKey !== selKey(); heroKey = selKey();
-  const dir = c.wind_direction_10m ?? 0, dl = (Date.parse(d.sunset[0]) - Date.parse(d.sunrise[0]))/6e4, uv = c.uv_index;
-  const airTxt = air === null ? '…' : air ? Math.round(air.european_aqi) + ', ' + aqiLabel(air.european_aqi) : '—';
   let gz = ''; if (hasViz()) { try { gz = gaugesHTML(); } catch (e) { console.warn('gauges', e); } }
-  const panel = gz ? `<div class="gauges${fresh ? ' anim' : ''}" id="gauges">${gz}</div>` : `<div class="facts">
-      <div class="fact"><small>${t('wind')}</small><b><span style="display:inline-block;transform:rotate(${dir + 180}deg)">↑</span> ${compass(dir)} ${Math.round(c.wind_speed_10m)} ${t('ms')}</b></div>
-      <div class="fact"><small>${t('humidity')}</small><b>${c.relative_humidity_2m}%</b></div>
-      <div class="fact"><small>${t('pressure')}</small><b>${Math.round(c.pressure_msl)} ${t('hpa')}</b></div>
-      <div class="fact"><small>${t('uvToday', {n:Math.round(d.uv_index_max[0] ?? 0)})}</small><b>${uv != null ? dec(uv.toFixed(1)) + ', ' + uvLabel(uv) : '—'}</b></div>
-      <div class="fact"><small>${t('air')}</small><b>${airTxt}</b></div>
-      <div class="fact"><small>${t('daylen')}</small><b>${t('daylenVal', {h:Math.floor(dl/60), m:Math.round(dl % 60)})}</b></div>
-    </div>`;
-  $('hero').innerHTML = `
-    <div class="place">${sel.geo ? '<span class="gpin" aria-hidden="true">📍</span>' : ''}${esc(placeName(sel))}${star}</div>
-    <div class="trow"><div class="big" id="bigT">${fmt(c.temperature_2m)}</div><div class="ico">${wxI(c.weather_code, c.is_day, 92)}</div></div>
-    <div class="cond">${esc(txt)}</div>
-    <div class="sub">${t('feels', {f:fmt(c.apparent_temperature), lo:fmt(d.temperature_2m_min[0]), hi:fmt(d.temperature_2m_max[0])})}</div>
-    <div class="xpills" id="xpills"></div>
-    ${panel}`;
+  $('gaugesBox').innerHTML = `<div class="gauges${fresh ? ' anim' : ''}" id="gauges">${gz}</div>`;
+  const hs = $('headStar'); if (hs) hs.innerHTML = star;
+  if (!$('bigT')) $('hero').innerHTML = `<div class="whenchip" id="nowWhen" hidden></div><h1 class="big" id="bigT">${fmt(c.temperature_2m)}</h1>
+    <div class="cond" id="nowCond"></div><div class="sub" id="nowSub"></div><div class="xpills" id="xpills"></div>`;
+  if (typeof renderNow === 'function') renderNow();
   if (typeof renderPills === 'function') renderPills();
-  if (hasViz()) { try { vzCountUp($('bigT'), c.temperature_2m); skyUpdate(); } catch (e) { console.warn('viz', e); } }
+  if (hasViz()) { try { if (typeof NOW === 'undefined' || !NOW.i) vzCountUp($('bigT'), c.temperature_2m); } catch (e) { console.warn('viz', e); } }
 }
-$('hero').addEventListener('click', e => { if (e.target.closest('[data-act=star]')) toggleFav(); });
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-act=star]')) toggleFav(); });
 /* прогноз по дням теперь во вкладке «5 дней» карточки «Ближайшие 24 часа» */
 function renderDaily(w) { if (w && h24Tab === '5') renderH24(); }
 function dailyHTML(w) {
@@ -361,7 +350,7 @@ async function loadModels() {
       return v.length >= 2 ? {spread:Math.max(...v) - Math.min(...v)} : null;
     });
     recordAcc(d);
-    if (lastW) renderDaily(lastW);
+    if (typeof renderDays === 'function') renderDays();
     await resolveAcc();
   } catch (e) { models = null; }
 }
@@ -421,10 +410,9 @@ function renderAcc() {
 }
 
 /* ---------- ближайшие 24 часа ---------- */
-let h24Tab = store.get('wx_h24tab', '24') === '5' ? '5' : '24';
+let h24Tab = '24';   /* прогноз по дням теперь в отдельной вкладке «14 дней» */
 function h24Tabs() {
   const box = $('h24tabs'); if (!box) return;
-  box.innerHTML = [['24', t('h24Tab24')], ['5', t('h24Tab5')]].map(([k, l]) => `<button type="button" data-h="${k}" aria-pressed="${k === h24Tab}">${esc(l)}</button>`).join('');
   $('h24T').textContent = t(h24Tab === '5' ? 'h5Title' : 'h24Title');
 }
 document.addEventListener('click', e => {
@@ -649,13 +637,13 @@ function makeMap(el, oneFinger) {
       L.polyline(r, {pane:'borders', color:'#ffd27a', weight:1.8, opacity:.95, interactive:false, lineJoin:'round'}).addTo(map);
     });
   }
-  map._fitLV = () => { map.invalidateSize(); map.fitBounds(LV_BOUNDS, {padding:[4, 4], animate:false}); map._fitZ = map.getZoom(); };
+  map._fitLV = () => { if (!el.clientWidth) return; map.invalidateSize(); map.fitBounds(LV_BOUNDS, {padding:[4, 4], animate:false}); map._fitZ = map.getZoom(); };
   map._fitLV();
   /* на телефоне карта не перехватывает прокрутку страницы: двигать можно после приближения двумя пальцами */
   if (mobile && !oneFinger) map.on('zoomend', () => { const on = map.getZoom() > (map._fitZ ?? 0) + .2; on ? map.dragging.enable() : map.dragging.disable(); });
   map.on('click', e => newSel({pt:true, lat:e.latlng.lat, lon:e.latlng.lng}));
   let touched = false; map.on('zoomstart dragstart', () => { touched = true; });
-  try { new ResizeObserver(() => { if (!touched) map._fitLV(); else map.invalidateSize(); }).observe(el); } catch (e) {}
+  try { new ResizeObserver(() => { if (!touched) map._fitLV(); else if (el.clientWidth) map.invalidateSize(); }).observe(el); } catch (e) {}
   return map;
 }
 
@@ -999,7 +987,7 @@ function mapLegend() {
 
 /* ---------- карта погоды: перерисовка (вызывается и каждую секунду — тяжёлое только при изменениях) ---------- */
 function draw() {
-  if (!wmInit()) return;
+  if (!$('map').clientWidth || !wmInit()) return;   /* вкладка «Карта» скрыта */
   const ms = gridBase ? gridBase + pos*36e5 : Date.now();
   if (grid) {
     const fk = layer + '|' + pos.toFixed(2) + '|' + stamp.grid;
@@ -1077,7 +1065,7 @@ function rmInit() {
   return true;
 }
 function drawRadar() {
-  if (!rmInit()) return;
+  if (!$('radar').clientWidth || !rmInit()) return;
   const n = radar.frames.length, sig = radar.host + radar.frames.map(f => f.path).join(',');
   if (sig !== RM.sig) {
     RM.layers.forEach(l => RM.map.removeLayer(l)); RM.sig = sig;
@@ -1487,7 +1475,7 @@ function computeAlerts() {
 }
 function renderWarnings() {
   alerts = computeAlerts(); stamp.warn = Date.now();
-  const nm = $('navMore'); if (nm) nm.classList.toggle('alert', alerts.length > 0);   /* красная точка на «Ещё», пока есть предупреждения */
+  if (typeof renderBell === 'function') renderBell();   /* число на колокольчике */
   const model = !cityData.length ? `<div class="ok">${t('checking')}</div>`
     : alerts.length ? alerts.map(a => `<div class="wi"><div class="wic">${a.icon}</div><div><b>${esc(a.title)}</b><small>${esc(a.text)}</small></div></div>`).join('')
     : `<div class="ok">${t('noDanger', {h:cfg.hours, n:cityPlaces.length})}</div>`;
@@ -1563,7 +1551,8 @@ async function fireAlerts(list) {
 async function syncState() {
   try {
     const c = await caches.open('wx-data');
-    await c.put(stateURL('__state'), new Response(JSON.stringify({lang, cfg, places:PLACES.map(p => ({name:placeName(p), lat:p.lat, lon:p.lon}))}), {headers:{'Content-Type':'application/json'}}));
+    await c.put(stateURL('__state'), new Response(JSON.stringify({lang, cfg, places:PLACES.map(p => ({name:placeName(p), lat:p.lat, lon:p.lon})),
+      smart:typeof SM === 'undefined' ? null : {lat:sel.lat, lon:sel.lon, name:placeName(sel), dep:SM.dep, off:SM.off}}), {headers:{'Content-Type':'application/json'}}));
   } catch (e) {}
 }
 async function registerBg() {
@@ -1655,7 +1644,7 @@ function smoothPath(pts) {
   return d;
 }
 function drawHourly() {
-  if (!hourlyData || !lastW) return;
+  if (!hourlyData || !lastW || !$('hourly').clientWidth) return;
   const svg = $('hourly'), W = svg.clientWidth || 600, {t:tm, T, P, days, n} = hourlyData, h = lastW.hourly, PR = h.precipitation || [];
   const fresh = hourlyKey !== selKey(); hourlyKey = selKey();
   const pt = 28, tH = 150, gap = 24, pH = 34, ax = 22, tB = pt + tH, p0 = tB + gap, pB = p0 + pH, H = pB + ax;
@@ -1727,24 +1716,11 @@ function updateNowLine() {
 }
 
 /* ---------- выбор места, избранное, поиск ---------- */
-function markChips() {
-  document.querySelectorAll('#chips .chip:not(.geo)').forEach((c, n) => c.setAttribute('aria-pressed', !!PLACES[n] && !sel.geo && samePlace(PLACES[n], sel)));
-  const g = $('geoChip'); if (g) { g.setAttribute('aria-pressed', !!sel.geo); g.classList.toggle('busy', GEO.busy); }
-}
-function buildChips() {
-  const box = $('chips'); box.innerHTML = '';
-  const g = document.createElement('button'); g.className = 'chip geo'; g.id = 'geoChip';
-  g.innerHTML = '<i aria-hidden="true">📍</i><span></span>'; g.lastChild.textContent = sel.geo && sel.name ? sel.name.split(',')[0] : t('geoHere');
-  g.title = t('geoTitle'); g.onclick = () => locateMe(true); box.appendChild(g);
-  PLACES.forEach(p => {
-    const b = document.createElement('button'); b.className = 'chip'; b.textContent = (p.fav ? '★ ' : '') + placeName(p);
-    b.onclick = () => newSel(p.id ? {id:p.id, lat:p.lat, lon:p.lon} : {name:p.name, lat:p.lat, lon:p.lon}); box.appendChild(b);
-  });
-  markChips();
-}
+function markChips() { if (typeof renderPick === 'function') renderPick(); }
+function buildChips() { if (typeof renderPick === 'function') renderPick(); }
 function newSel(s) {
   if (!s.geo) store.set('wx_geo', false);
-  sel = s; lastW = null; air = null; pollen = null; models = null; nowcast = null;
+  sel = s; if (typeof nowReset === 'function') nowReset(); lastW = null; air = null; pollen = null; models = null; nowcast = null;
   $('err').style.display = 'none'; markChips(); renderAcc(); loadPoint(); draw(); drawRadar(); renderWarnings();
   if ((s.pt || s.geo) && !s.name) nameSel(s);
 }
@@ -1876,6 +1852,7 @@ function setLang(k) {
   if (typeof renderDrive === 'function') { renderDrive(); fillVoices(); }
   if (typeof renderPlan === 'function') renderPlan();
   if (typeof renderUtil === 'function') { renderUtil(); renderPills(); }
+  if (typeof ui2Lang === 'function') ui2Lang();
   if ((sel.geo || sel.pt) && !sel.id) { sel.name = ''; buildChips(); nameSel(sel); }
 }
 
@@ -1899,6 +1876,7 @@ function tick() {
     if (now - stamp.road >= REFRESH.road && stamp.road) guarded('road', loadRoad);
     if (now - stamp.warn >= 60e3 && cityData.length) refreshWarnings();
   }
+  if (typeof ui2Tick === 'function') ui2Tick(now);
   $('dot').classList.toggle('off', offline);
   if (offline) $('upd').textContent = t('offline');
   else if (lastW) {
