@@ -262,7 +262,9 @@ function renderCredits() {
 }
 function ui2Lang() { NOW.mk = ''; renderHead(); renderNow(); renderDays(); renderSmart(); renderCredits(); renderMapSel(); scrPlay(!!NOW.timer); }
 let tickAt = 0, tickH = -1;
+let retryAt = 0;
 function ui2Tick(now) {
+  if (!lastW && offline && !document.hidden && now - retryAt > 60e3) { if (retryAt) { loadPoint(); if (!stamp.cities) guarded('ct', loadCities); } retryAt = now; }   /* нет данных: повторяем сами раз в минуту */
   if (now - tickAt < 60e3) return; tickAt = now;
   const hr = new Date(now).getHours(); if (hr !== tickH) { tickH = hr; renderDays(); }
   if (!NOW.i) renderNow(); renderSmart(); if (tabCur === 'map') renderMapSel();

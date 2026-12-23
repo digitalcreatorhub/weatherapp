@@ -1,8 +1,8 @@
 // Сервис-воркер: офлайн-кэш, уведомления Android, фоновая проверка погоды (для установленного приложения).
-importScripts('smart.js?v=51');
-const VER = 'wx-v51';
+importScripts('smart.js?v=52');
+const VER = 'wx-v52';
 const IMG = 'wximg-1';   /* фотографии городов: отдельный кэш, не очищается при обновлениях */
-const SHELL = ['./', 'index.html', 'i18n.js?v=51', 'app.js?v=51', 'borders.js?v=51', 'viz.js?v=51', 'drive.js?v=51', 'plan.js?v=51', 'info.js?v=51', 'extra.js?v=51', 'smart.js?v=51', 'ui2.js?v=51', 'v2.css?v=51', 'fonts/manrope-cyrillic.woff2', 'fonts/manrope-latin.woff2', 'fonts/manrope-latin-ext.woff2', 'img/winter.webp', 'img/summer.webp', 'leaflet.js?v=51', 'leaflet.css?v=51', 'glass.css?v=51', 'manifest.webmanifest', 'logo.svg', 'icon-192.png', 'icon-512.png'];
+const SHELL = ['./', 'index.html', 'i18n.js?v=52', 'app.js?v=52', 'borders.js?v=52', 'viz.js?v=52', 'drive.js?v=52', 'plan.js?v=52', 'info.js?v=52', 'extra.js?v=52', 'smart.js?v=52', 'ui2.js?v=52', 'v2.css?v=52', 'fonts/manrope-cyrillic.woff2', 'fonts/manrope-latin.woff2', 'fonts/manrope-latin-ext.woff2', 'img/winter.webp', 'img/summer.webp', 'leaflet.js?v=52', 'leaflet.css?v=52', 'glass.css?v=52', 'manifest.webmanifest', 'logo.svg', 'icon-192.png', 'icon-512.png'];
 const TYPES = {
   storm:['⛈️','Гроза'], rain:['🌧️','Сильный дождь'], snow:['❄️','Сильный снег'], ice:['🧊','Ледяной дождь, гололёд'],
   wind:['💨','Сильный ветер'], heat:['🥵','Сильная жара'], frost:['🥶','Сильный мороз'], freeze:['🌱','Заморозок']
@@ -32,6 +32,7 @@ self.addEventListener('fetch', e => {
   const net = ours ? (r.mode === 'navigate' ? fetch(r.url, {cache:'no-cache', credentials:'same-origin'}) : fetch(r, {cache:'no-cache'})) : fetch(r);
   e.respondWith(net.then(res => {
     if (res.ok) { const cp = res.clone(); caches.open(VER).then(c => c.put(r, cp)); }
+    else if (!ours) return caches.match(r).then(x => x || res);   /* лимит запросов: лучше последний сохранённый прогноз, чем пустой экран */
     return res;
   }).catch(() => caches.match(r).then(x => x || Response.error())));
 });

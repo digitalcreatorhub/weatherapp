@@ -207,7 +207,7 @@ async function loadPoint() {
   try {
     const w = await getJSON(url);
     if (key !== selKey()) return;
-    lastW = w; stamp.point = stamp.current = Date.now(); offline = false;
+    lastW = w; stamp.point = stamp.current = Date.now(); offline = false; $('err').style.display = 'none';
     hourlyData = {t:w.hourly.time, T:w.hourly.temperature_2m, P:w.hourly.precipitation_probability, days:w.daily.time, base:Date.parse(w.hourly.time[0] + ':00Z') - w.utc_offset_seconds*1000, n:w.hourly.time.length};
     renderHero(); renderDaily(w); drawHourly(); draw(); renderH24(); renderToday(); renderMoon(); renderAcc();
     if (typeof renderPlan === 'function') renderPlan();
